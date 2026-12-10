@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
 const path = require("node:path");
 
-const TOOL_COUNT = 12;
+const TOOL_COUNT = 16;
 const PORT = 41000 + (process.pid % 5000);
 const base = `http://127.0.0.1:${PORT}`;
 let child;

@@ -16,6 +16,7 @@ import express from "express";
 import { parseArgs } from "node:util";
 import { NextcloudAPI } from "./api/NextcloudAPI";
 import { registerFileTools } from "./tools/files";
+import { registerMediaTools } from "./tools/media";
 const { version } = require("../package.json") as { version: string };
 
 // ---------------------------------------------------------------------------
@@ -101,16 +102,23 @@ Available operations:
 - move_file: Move or rename a file/folder
 - copy_file: Copy a file/folder
 - search_files: Search by filename (case-insensitive)
+- get_image: Look at a picture (JPEG/PNG/HEIC/WebP) as an image, scaled (max_px) and optionally cropped (percent box) – e.g. to read type plates
+- contact_sheet: Numbered thumbnail grid of all pictures in a folder (36 per sheet, sorted by capture time) plus a table with file_id – find the right photo, then open it with get_image
+- pdf_page_image: Render a PDF page (or a cut-out) as an image; extract_images=true returns the photos embedded in the page
+- send_to_paperless: Hand a file to Paperless for OCR (wait=true returns the document id); then read the text with the Paperless MCP
+
+Text tools (get_file, read_document) cannot see pictures or scans – use the image tools above for those.
 
 All paths are relative to the Nextcloud user's home directory root (/).
         `.trim(),
       }
     );
     registerFileTools(s, api);
+    registerMediaTools(s, api);
     return s;
   }
 
-  log.info("McpServer factory ready (10 tools per session)");
+  log.info("McpServer factory ready (16 tools per session)");
 
   if (useHttp) {
     const app = express();
