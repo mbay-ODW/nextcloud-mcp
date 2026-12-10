@@ -236,3 +236,22 @@ test("send_to_paperless: duplicate is reported, unknown tag and instance are err
   const queued = JSON.parse(textOf(await tools.send_to_paperless({ path: "/x.pdf", wait: false })));
   assert.equal(queued.status, "queued");
 });
+
+test("send_to_paperless: Paperless 3.x task format (result_data, related_document_ids)", async () => {
+  const dup = fakePaperless({
+    status: "failure",
+    result_data: { duplicate_of: 371, duplicate_in_trash: false },
+    related_document_ids: [371],
+  });
+  const a = setup({ "/x.pdf": makePdf([["a"]]) }, { env: PAPERLESS_ENV, fetch: dup.fetch });
+  const out = JSON.parse(textOf(await a.tools.send_to_paperless({ path: "/x.pdf", wait: true })));
+  assert.equal(out.duplicate_of, 371);
+  assert.equal(out.document_id, null);
+  assert.ok(out.message.includes("371"));
+  assert.ok(out.next.includes("get_document_content(371)"));
+
+  const ok = fakePaperless({ status: "success", result_data: { document_id: 512 }, related_document_ids: [512] });
+  const b = setup({ "/x.pdf": makePdf([["a"]]) }, { env: PAPERLESS_ENV, fetch: ok.fetch });
+  const out2 = JSON.parse(textOf(await b.tools.send_to_paperless({ path: "/x.pdf", wait: true })));
+  assert.equal(out2.document_id, 512);
+});
