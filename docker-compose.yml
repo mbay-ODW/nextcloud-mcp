@@ -18,6 +18,13 @@ services:
       - OAUTH_ISSUER=${OAUTH_ISSUER}
       # Public URL of this MCP server – RFC 9728 Protected Resource Metadata
       - MCP_SERVER_URL=${MCP_SERVER_URL:-https://nextcloud-mcp.${DOMAIN}}
+      # Paperless for send_to_paperless (any PAPERLESS_<NAME>_URL/_TOKEN pair
+      # becomes instance <name>; tokens better as Docker secrets via _FILE)
+      - PAPERLESS_GEB_URL=${PAPERLESS_GEB_URL:-}
+      - PAPERLESS_GEB_TOKEN=${PAPERLESS_GEB_TOKEN:-}
+      - PAPERLESS_PRIVAT_URL=${PAPERLESS_PRIVAT_URL:-}
+      - PAPERLESS_PRIVAT_TOKEN=${PAPERLESS_PRIVAT_TOKEN:-}
+      - PAPERLESS_DEFAULT_INSTANCE=${PAPERLESS_DEFAULT_INSTANCE:-geb}
       # Logging level: error | warn | info | debug | trace
       - LOG_LEVEL=${LOG_LEVEL:-info}
     expose:

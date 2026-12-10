@@ -20,6 +20,12 @@ Implements Streamable HTTP on `/mcp` and `/sse` (the URL used by existing connec
 | `move_file` | Move or rename a file/folder |
 | `copy_file` | Copy a file/folder |
 | `search_files` | Search by filename (case-insensitive, recursive) |
+| `get_image` | Return a picture (JPEG, PNG, HEIC, WebP, GIF, TIFF) as MCP image content: `path` or `file_id`, `max_px` (200–2400, default 1600), optional `crop` `[x0, y0, x1, y1]` in percent (applied before scaling, e.g. for type plates), `rotate` (`auto` = EXIF, or 90/180/270 extra). Text part: file name, EXIF capture date, pixel sizes. Images over 20 MB are rejected. |
+| `contact_sheet` | Numbered thumbnail grid of all pictures in a folder as one image, plus a table `Nr \| file \| file_id \| taken`. Sorted by capture time (Nextcloud photo metadata or EXIF read from the first 256 KB, fallback: date in the file name, then name). 36 pictures per sheet (`page`), `columns` (default 6), `thumb_px` (default 240), `recursive`. Videos are listed, not drawn. Thumbnails come from the Nextcloud preview API, otherwise from the file. |
+| `pdf_page_image` | Render a PDF page (`page`, `dpi` 50–300, default 150, optional `crop`/`rotate`) as an image; `extract_images: true` returns the pictures embedded in the page instead (max. 6, largest first, `image: n` for one at full size) |
+| `send_to_paperless` | Hand a file to Paperless-ngx (`instance` geb/privat, optional `title`, `correspondent`, `document_type`, `tags` as ids or names). Returns the task id; `wait: true` polls up to 120 s and returns the document id or the duplicate message. Then read the OCR text with the Paperless MCP. |
+
+Pictures: every reply carries at most ~1.5 MB of image data (base64); larger results are scaled down further and the text says so. Find photos with `contact_sheet`, then open single ones with `get_image` (by `file_id` from the table) and `crop` into details.
 
 Reading long documents: the first line of every `read_document` reply states the type, page count and length. For large files, use `query` first, then read the pages it points to with `pages`.
 
@@ -37,6 +43,8 @@ Reading long documents: the first line of every `read_document` reply states the
 | `OAUTH_ISSUER` | — | Public Authelia URL (RFC 8414 issuer) |
 | `MCP_SERVER_URL` | `https://nextcloud-mcp.${DOMAIN}` | Public URL of this MCP server (RFC 9728) |
 | `LOG_LEVEL` | `info` | Log verbosity: `error` \| `warn` \| `info` \| `debug` \| `trace` |
+| `PAPERLESS_<NAME>_URL` / `PAPERLESS_<NAME>_TOKEN` | — | Paperless instance `<name>` for `send_to_paperless`, e.g. `PAPERLESS_GEB_URL` and `PAPERLESS_GEB_TOKEN` (API token of a Paperless user). Any number of instances. |
+| `PAPERLESS_DEFAULT_INSTANCE` | `geb` | Instance used when the call names none |
 | `DOMAIN` | — | Domain used for Traefik routing (docker-compose only) |
 | `NEXTCLOUD_NETWORK` | `nextcloud_nextcloud-internal` | Docker network name for the Nextcloud stack |
 
@@ -63,6 +71,8 @@ https://nextcloud-mcp.your-domain.com/sse
 ```
 
 Authentication is handled automatically via Authelia OIDC.
+
+The image needs `poppler-utils` (`pdftoppm`, `pdfimages`, `pdfinfo`) for `pdf_page_image`; the Dockerfile installs it. Image processing uses sharp (libvips), HEIC is decoded with libheif (WASM).
 
 ### Local development
 
