@@ -148,6 +148,19 @@ export class NextcloudAPI {
     });
   }
 
+  /**
+   * Write binary content. Without overwrite the PUT carries If-None-Match: *,
+   * so an existing file is never replaced (HTTP 412).
+   */
+  async uploadBuffer(path: string, data: Buffer, overwrite: boolean): Promise<void> {
+    path = this.normalizePath(path);
+    const ok = await this.client.putFileContents(path, data, {
+      overwrite,
+      contentLength: data.length,
+    });
+    if (ok === false) throw new Error(`412 Precondition Failed: ${path} already exists`);
+  }
+
   async createFolder(path: string): Promise<void> {
     path = this.normalizePath(path);
     await this.client.createDirectory(path, { recursive: false });

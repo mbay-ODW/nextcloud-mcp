@@ -24,8 +24,12 @@ Implements Streamable HTTP on `/mcp` and `/sse` (the URL used by existing connec
 | `contact_sheet` | Numbered thumbnail grid of all pictures in a folder as one image, plus a table `Nr \| file \| file_id \| taken`. Sorted by capture time (Nextcloud photo metadata or EXIF read from the first 256 KB, fallback: date in the file name, then name). 36 pictures per sheet (`page`), `columns` (default 6), `thumb_px` (default 240), `recursive`. Videos are listed, not drawn. Thumbnails come from the Nextcloud preview API, otherwise from the file. |
 | `pdf_page_image` | Render a PDF page (`page`, `dpi` 50–300, default 150, optional `crop`/`rotate`) as an image; `extract_images: true` returns the pictures embedded in the page instead (max. 6, largest first, `image: n` for one at full size) |
 | `send_to_paperless` | Hand a file to Paperless-ngx (`instance` geb/privat, optional `title`, `correspondent`, `document_type`, `tags` as ids or names). Returns the task id; `wait: true` polls up to 120 s and returns the document id or the duplicate message. Then read the OCR text with the Paperless MCP. |
+| `upload_from_url` | Save a binary file from a URL into Nextcloud, server to server (`url`, `path`, `overwrite` default `false`). Only `https://`; links on `RELAY_PUBLIC_HOST` are fetched internally over `RELAY_INTERN_URL`, other hosts must resolve to public addresses (SSRF protection). If `path` is an existing folder or ends with `/`, the file name from `Content-Disposition` (else the URL) is appended. Limit 100 MB. Returns path, size and content type. |
+| `file_link` | Short-lived download link for a Nextcloud file via the file relay (`path`, optional `max_downloads` 1–3). Returns `download_url`, `expires_in_seconds`, `max_downloads`, `sha256` …; pass the link on to Paperless `post_document` (`url`), Mail `attach_from` (`url`), HERO `hero_upload_document` (`source_url`) or another Nextcloud's `upload_from_url`. |
 
 Pictures: every reply carries at most ~1.5 MB of image data (base64); larger results are scaled down further and the text says so. Find photos with `contact_sheet`, then open single ones with `get_image` (by `file_id` from the table) and `crop` into details.
+
+Binary files between systems: `upload_file` writes text only. Use `file_link` (Nextcloud → elsewhere) and `upload_from_url` (elsewhere → Nextcloud) so files travel as short-lived relay links instead of base64 in the chat. Relay links usually allow one download.
 
 Reading long documents: the first line of every `read_document` reply states the type, page count and length. For large files, use `query` first, then read the pages it points to with `pages`.
 
@@ -45,6 +49,10 @@ Reading long documents: the first line of every `read_document` reply states the
 | `LOG_LEVEL` | `info` | Log verbosity: `error` \| `warn` \| `info` \| `debug` \| `trace` |
 | `PAPERLESS_<NAME>_URL` / `PAPERLESS_<NAME>_TOKEN` | — | Paperless instance `<name>` for `send_to_paperless`, e.g. `PAPERLESS_GEB_URL` and `PAPERLESS_GEB_TOKEN` (API token of a Paperless user). Any number of instances. |
 | `PAPERLESS_DEFAULT_INSTANCE` | `geb` | Instance used when the call names none |
+| `RELAY_INTERN_URL` | `http://file-relay:8000` | File relay inside the Docker network (for `file_link` and relay links in `upload_from_url`) |
+| `RELAY_INTERN_TOKEN` | — | Token for the relay's `/intern/*` API; better as Docker secret via `RELAY_INTERN_TOKEN_FILE`. Without it `file_link` reports that links are not available. |
+| `RELAY_PUBLIC_HOST` | `relay.bay-ram.de` | Public host of the relay; URLs on this host are fetched over `RELAY_INTERN_URL` instead of through Cloudflare |
+| `RELAY_NETWORK` | `link-relay-privat` | External Docker network shared with the file relay (docker-compose only): `link-relay-privat` for the private instance, `link-relay-geb` for the GEB instance |
 | `DOMAIN` | — | Domain used for Traefik routing (docker-compose only) |
 | `NEXTCLOUD_NETWORK` | `nextcloud_nextcloud-internal` | Docker network name for the Nextcloud stack |
 

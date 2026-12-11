@@ -25,6 +25,12 @@ services:
       - PAPERLESS_PRIVAT_URL=${PAPERLESS_PRIVAT_URL:-}
       - PAPERLESS_PRIVAT_TOKEN=${PAPERLESS_PRIVAT_TOKEN:-}
       - PAPERLESS_DEFAULT_INSTANCE=${PAPERLESS_DEFAULT_INSTANCE:-geb}
+      # File relay for file_link / upload_from_url (binary files as short-lived
+      # links instead of base64). Token better as Docker secret:
+      # RELAY_INTERN_TOKEN_FILE=/run/secrets/... (loaded by env-secrets.sh)
+      - RELAY_INTERN_URL=${RELAY_INTERN_URL:-http://file-relay:8000}
+      - RELAY_INTERN_TOKEN=${RELAY_INTERN_TOKEN:-}
+      - RELAY_PUBLIC_HOST=${RELAY_PUBLIC_HOST:-relay.bay-ram.de}
       # Logging level: error | warn | info | debug | trace
       - LOG_LEVEL=${LOG_LEVEL:-info}
     expose:
@@ -46,6 +52,10 @@ services:
       # Add the Nextcloud stack network so this container can reach Nextcloud
       # internally and Authelia can be reached for OIDC introspection.
       - nextcloud
+      # Shared network with the file relay (reach http://file-relay:8000):
+      # private instance (stack fe-privat) → link-relay-privat,
+      # GEB instance nextcloud-geb-mcp (stack fe-geb) → link-relay-geb.
+      - relay
 
 networks:
   traefik:
@@ -53,3 +63,6 @@ networks:
   nextcloud:
     external: true
     name: ${NEXTCLOUD_NETWORK:-nextcloud_nextcloud-internal}
+  relay:
+    external: true
+    name: ${RELAY_NETWORK:-link-relay-privat}

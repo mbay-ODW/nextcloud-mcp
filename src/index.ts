@@ -17,6 +17,7 @@ import { parseArgs } from "node:util";
 import { NextcloudAPI } from "./api/NextcloudAPI";
 import { registerFileTools } from "./tools/files";
 import { registerMediaTools } from "./tools/media";
+import { registerRelayTools } from "./tools/relay";
 const { version } = require("../package.json") as { version: string };
 
 // ---------------------------------------------------------------------------
@@ -106,6 +107,10 @@ Available operations:
 - contact_sheet: Numbered thumbnail grid of all pictures in a folder (36 per sheet, sorted by capture time) plus a table with file_id – find the right photo, then open it with get_image
 - pdf_page_image: Render a PDF page (or a cut-out) as an image; extract_images=true returns the photos embedded in the page
 - send_to_paperless: Hand a file to Paperless for OCR (wait=true returns the document id); then read the text with the Paperless MCP
+- upload_from_url: Save a binary file from an https URL (e.g. a download_url from the file relay) into Nextcloud, server to server; a folder path keeps the original file name, overwrite=false by default
+- file_link: Short-lived download link for a Nextcloud file via the file relay – pass download_url to Paperless post_document (url), Mail attach_from (url), HERO hero_upload_document (source_url) or another Nextcloud's upload_from_url
+
+Binary files between systems: use file_link / upload_from_url instead of base64 in the chat (upload_file writes text only).
 
 Text tools (get_file, read_document) cannot see pictures or scans – use the image tools above for those.
 
@@ -115,10 +120,11 @@ All paths are relative to the Nextcloud user's home directory root (/).
     );
     registerFileTools(s, api);
     registerMediaTools(s, api);
+    registerRelayTools(s, api);
     return s;
   }
 
-  log.info("McpServer factory ready (16 tools per session)");
+  log.info("McpServer factory ready (18 tools per session)");
 
   if (useHttp) {
     const app = express();
