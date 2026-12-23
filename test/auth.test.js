@@ -11,7 +11,7 @@ let nextPort = 46000 + (process.pid % 5000);
 function start(extra) {
   const port = nextPort++;
   const env = { ...process.env, NEXTCLOUD_URL: "http://127.0.0.1:9", NEXTCLOUD_USERNAME: "user", NEXTCLOUD_APP_PASSWORD: "password" };
-  for (const k of ["MCP_API_KEY", "ALLOW_NO_AUTH", "OIDC_INTROSPECTION_URL", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET"]) {
+  for (const k of ["MCP_API_KEY", "ALLOW_NO_AUTH", "OIDC_INTROSPECTION_URL", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_ALLOWED_CLIENT_IDS"]) {
     delete env[k];
   }
   const child = spawn(
@@ -77,7 +77,7 @@ test("OIDC only: tokens are introspected, nothing passes unchecked", async (t) =
     req.on("data", (d) => (body += d));
     req.on("end", () => {
       res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify({ active: body === "token=good" }));
+      res.end(JSON.stringify({ active: new URLSearchParams(body).get("token") === "good", client_id: "c" }));
     });
   });
   await new Promise((r) => introspection.listen(0, "127.0.0.1", () => r()));
@@ -95,6 +95,59 @@ test("OIDC only: tokens are introspected, nothing passes unchecked", async (t) =
   assert.equal(await status(s.port, "Bearer "), 401);
   assert.equal(await status(s.port, "Bearer bad"), 401);
   assert.equal(await status(s.port, "Bearer good"), 200);
+});
+
+// Fake issuer: the token names the response it gets back.
+const ISSUED = {
+  own: { active: true, client_id: "own" },
+  foreign: { active: true, client_id: "other" },
+  anonymous: { active: true },
+  inactive: { active: false, client_id: "own" },
+  stringly: { active: "true", client_id: "own" },
+  refresh: { active: true, client_id: "own", token_use: "refresh_token" },
+  authelia_rt_x: { active: true, client_id: "own" },
+};
+
+test("OIDC: only access tokens of an allowed client pass", async (t) => {
+  const asked = [];
+  const introspection = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", () => {
+      const params = new URLSearchParams(body);
+      const token = params.get("token");
+      asked.push([token, params.get("token_type_hint")]);
+      if (token === "broken") return res.end("not json");
+      if (token === "error") res.statusCode = 500;
+      if (token === "created") res.statusCode = 201;
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify(ISSUED[token] ?? ISSUED.own));
+    });
+  });
+  await new Promise((r) => introspection.listen(0, "127.0.0.1", () => r()));
+  const oidc = {
+    OIDC_INTROSPECTION_URL: `http://127.0.0.1:${introspection.address().port}/`,
+    OIDC_CLIENT_ID: "own",
+    OIDC_CLIENT_SECRET: "s",
+  };
+  const s = start(oidc);
+  const listed = start({ ...oidc, OIDC_ALLOWED_CLIENT_IDS: "other" });
+  t.after(() => {
+    s.child.kill();
+    listed.child.kill();
+    introspection.closeAllConnections();
+    introspection.close();
+  });
+  assert.equal(await status(s.port), 401);
+  assert.equal(await status(s.port, "Bearer own"), 200);
+  for (const token of ["foreign", "anonymous", "inactive", "stringly", "refresh", "authelia_rt_x", "broken", "error", "created"]) {
+    assert.equal(await status(s.port, `Bearer ${token}`), 401, token);
+  }
+  assert.ok(asked.every(([, hint]) => hint === "access_token"));
+  assert.ok(!asked.some(([token]) => token === "authelia_rt_x"), "refresh token must not reach the issuer");
+  // A configured list replaces the default.
+  assert.equal(await status(listed.port, "Bearer foreign"), 200);
+  assert.equal(await status(listed.port, "Bearer own"), 401);
 });
 
 test("ALLOW_NO_AUTH=true is the explicit way out", async (t) => {

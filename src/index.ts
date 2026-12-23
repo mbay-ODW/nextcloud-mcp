@@ -15,6 +15,7 @@ import { randomUUID } from "node:crypto";
 import express from "express";
 import { parseArgs } from "node:util";
 import { NextcloudAPI } from "./api/NextcloudAPI";
+import { allowedClientIds, checkIntrospection, looksLikeNonAccessToken } from "./oidcGuard";
 import { registerFileTools } from "./tools/files";
 import { registerMediaTools } from "./tools/media";
 import { registerRelayTools } from "./tools/relay";
@@ -151,13 +152,15 @@ All paths are relative to the Nextcloud user's home directory root (/).
     //   1. Neither MCP_API_KEY nor OIDC configured → refuse to start
     //      (ALLOW_NO_AUTH=true lets all requests pass, local dev only)
     //   2. Bearer == MCP_API_KEY → ok
-    //   3. Bearer JWT → introspect against Authelia → active=true → ok
+    //   3. Bearer token → introspect against Authelia → active access token
+    //      of an allowed client → ok
     //   4. Otherwise → 401
     // ------------------------------------------------------------------
     const mcpApiKey = process.env.MCP_API_KEY ?? "";
     const oidcIntrospectionUrl = process.env.OIDC_INTROSPECTION_URL ?? "";
     const oidcClientId = process.env.OIDC_CLIENT_ID ?? "";
     const oidcClientSecret = process.env.OIDC_CLIENT_SECRET ?? "";
+    const allowedClients = allowedClientIds(oidcClientId, process.env.OIDC_ALLOWED_CLIENT_IDS ?? "");
     const oauthIssuer = process.env.OAUTH_ISSUER ?? "";
     const mcpServerUrl = process.env.MCP_SERVER_URL ?? "";
 
@@ -190,10 +193,6 @@ All paths are relative to the Nextcloud user's home directory root (/).
       }
 
       const auth = req.headers.authorization ?? "";
-      const authPreview = auth
-        ? auth.slice(0, 20) + (auth.length > 20 ? "…" : "")
-        : "(none)";
-      log.debug(`[auth] ${tag} – Authorization: ${authPreview}`);
 
       if (!auth) {
         log.warn(`[auth] ${tag} – DENY: no Authorization header`);
@@ -223,6 +222,12 @@ All paths are relative to the Nextcloud user's home directory root (/).
       }
 
       const jwtToken = auth.slice(7);
+      const deny = (reason: string): AuthResult => {
+        log.warn(`[auth] DENY: ${reason} (${tag})`);
+        return { ok: false, reason: "invalid_token" };
+      };
+      if (looksLikeNonAccessToken(jwtToken)) return deny("not an access token");
+
       log.debug(
         `[auth] ${tag} – introspecting token (len=${jwtToken.length}) against ${oidcIntrospectionUrl}`
       );
@@ -237,38 +242,27 @@ All paths are relative to the Nextcloud user's home directory root (/).
             "Content-Type": "application/x-www-form-urlencoded",
             Authorization: `Basic ${credentials}`,
           },
-          body: `token=${encodeURIComponent(jwtToken)}`,
+          body: `token=${encodeURIComponent(jwtToken)}&token_type_hint=access_token`,
           signal: AbortSignal.timeout(5000),
         });
-        const elapsed = Date.now() - startedAt;
-        const body = await resp.text();
         log.debug(
-          `[auth] ${tag} – introspection HTTP ${resp.status} in ${elapsed}ms, body: ${body.slice(0, 300)}`
+          `[auth] ${tag} – introspection HTTP ${resp.status} in ${Date.now() - startedAt}ms`
         );
         if (resp.status !== 200) {
-          log.warn(
-            `[auth] ${tag} – DENY: introspection returned non-200 (${resp.status})`
-          );
-          return { ok: false, reason: "invalid_token" };
+          await resp.body?.cancel();
+          return deny(`introspection returned non-200 (${resp.status})`);
         }
-        const data = JSON.parse(body) as {
-          active?: boolean;
-          sub?: string;
-          scope?: string;
-          aud?: string;
-          exp?: number;
-        };
-        if (data.active === true) {
-          log.info(
-            `[auth] ${tag} – OK: OIDC token active sub=${data.sub ?? "?"} scope=${data.scope ?? "?"}`
-          );
-          return { ok: true };
-        }
-        log.warn(`[auth] ${tag} – DENY: OIDC token not active`);
-        return { ok: false, reason: "invalid_token" };
+        const data: unknown = await resp.json();
+        const [ok, reason] = checkIntrospection(data, allowedClients);
+        if (!ok) return deny(reason);
+        const { sub, scope } = data as { sub?: string; scope?: string };
+        log.info(
+          `[auth] ${tag} – OK: OIDC token active sub=${sub ?? "?"} scope=${scope ?? "?"}`
+        );
+        return { ok: true };
       } catch (e) {
-        log.error(`[auth] ${tag} – introspection exception:`, e);
-        return { ok: false, reason: "invalid_token" };
+        // Name only: a JSON parse error message quotes the response body.
+        return deny(`introspection failed (${e instanceof Error ? e.name : "unknown error"})`);
       }
     };
 

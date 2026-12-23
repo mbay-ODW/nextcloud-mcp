@@ -45,6 +45,7 @@ Reading long documents: the first line of every `read_document` reply states the
 | `OIDC_INTROSPECTION_URL` | `http://authelia:9091/api/oidc/introspection` | Authelia token introspection endpoint |
 | `OIDC_CLIENT_ID` | `nextcloud-mcp` | OIDC client ID registered in Authelia |
 | `OIDC_CLIENT_SECRET` | — | OIDC client secret |
+| `OIDC_ALLOWED_CLIENT_IDS` | `OIDC_CLIENT_ID` | Comma-separated client IDs whose access tokens are accepted |
 | `OAUTH_ISSUER` | — | Public Authelia URL (RFC 8414 issuer) |
 | `MCP_SERVER_URL` | `https://nextcloud-mcp.${DOMAIN}` | Public URL of this MCP server (RFC 9728) |
 | `LOG_LEVEL` | `info` | Log verbosity: `error` \| `warn` \| `info` \| `debug` \| `trace` |
@@ -56,6 +57,10 @@ Reading long documents: the first line of every `read_document` reply states the
 | `RELAY_NETWORK` | `link-relay-privat` | External Docker network shared with the file relay (docker-compose only): `link-relay-privat` for the private instance, `link-relay-geb` for the GEB instance |
 | `DOMAIN` | — | Domain used for Traefik routing (docker-compose only) |
 | `NEXTCLOUD_NETWORK` | `nextcloud_nextcloud-internal` | Docker network name for the Nextcloud stack |
+
+### Which tokens are accepted
+
+A bearer token other than `MCP_API_KEY` is accepted only if introspection reports it as an active access token whose `client_id` is allowed. By default that is `OIDC_CLIENT_ID` alone, so tokens issued to other clients of the same issuer are rejected. If your MCP client signs in with a different client ID, list every accepted ID in `OIDC_ALLOWED_CLIENT_IDS` (the list replaces the default, so include `OIDC_CLIENT_ID` if it should stay allowed). With docker compose, also uncomment the line in `docker-compose.yml`.
 
 ## Deployment
 
