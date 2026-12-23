@@ -40,7 +40,8 @@ Reading long documents: the first line of every `read_document` reply states the
 | `NEXTCLOUD_URL` | — | Base URL of your Nextcloud instance (e.g. `https://nextcloud.example.com`) |
 | `NEXTCLOUD_USERNAME` | — | Nextcloud username |
 | `NEXTCLOUD_APP_PASSWORD` | — | Nextcloud app password (Settings → Security → App passwords) |
-| `MCP_API_KEY` | — | Optional static API key for simple bearer-token auth |
+| `MCP_API_KEY` | — | Static bearer token. In HTTP mode the server refuses to start without this or a complete OIDC configuration |
+| `ALLOW_NO_AUTH` | — | `true` disables that check, local development only |
 | `OIDC_INTROSPECTION_URL` | `http://authelia:9091/api/oidc/introspection` | Authelia token introspection endpoint |
 | `OIDC_CLIENT_ID` | `nextcloud-mcp` | OIDC client ID registered in Authelia |
 | `OIDC_CLIENT_SECRET` | — | OIDC client secret |
