@@ -9,7 +9,7 @@ services:
       - NEXTCLOUD_USERNAME=${NEXTCLOUD_USERNAME}
       - NEXTCLOUD_APP_PASSWORD=${NEXTCLOUD_APP_PASSWORD}
       # Auth
-      - MCP_API_KEY=${MCP_API_KEY}
+      - MCP_API_KEY=${MCP_API_KEY:?MCP_API_KEY is not set}
       # Direct internal Authelia URL (recommended) or external via Traefik
       - OIDC_INTROSPECTION_URL=${OIDC_INTROSPECTION_URL:-http://authelia:9091/api/oidc/introspection}
       - OIDC_CLIENT_ID=${OIDC_CLIENT_ID:-nextcloud-mcp}

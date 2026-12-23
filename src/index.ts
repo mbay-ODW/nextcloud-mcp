@@ -148,7 +148,8 @@ All paths are relative to the Nextcloud user's home directory root (/).
 
     // ------------------------------------------------------------------
     // OIDC / Bearer auth middleware
-    //   1. If MCP_API_KEY is unset → all requests pass (dev mode, warned)
+    //   1. Neither MCP_API_KEY nor OIDC configured → refuse to start
+    //      (ALLOW_NO_AUTH=true lets all requests pass, local dev only)
     //   2. Bearer == MCP_API_KEY → ok
     //   3. Bearer JWT → introspect against Authelia → active=true → ok
     //   4. Otherwise → 401
@@ -166,18 +167,25 @@ All paths are relative to the Nextcloud user's home directory root (/).
     log.info(
       `[oauth-discovery] OAUTH_ISSUER=${oauthIssuer || "NOT SET"} MCP_SERVER_URL=${mcpServerUrl || "NOT SET"}`
     );
-    if (!mcpApiKey && (!oidcIntrospectionUrl || !oidcClientId || !oidcClientSecret)) {
-      log.warn(
-        "[auth] NEITHER static MCP_API_KEY NOR a complete OIDC triple is configured – ALL requests will be accepted unauthenticated (dev mode)."
-      );
+    const authConfigured =
+      !!mcpApiKey || !!(oidcIntrospectionUrl && oidcClientId && oidcClientSecret);
+    // Fail closed: without any credentials configured the server must not start.
+    if (!authConfigured) {
+      if (!["1", "true", "yes"].includes((process.env.ALLOW_NO_AUTH ?? "").toLowerCase())) {
+        console.error(
+          "[auth] Neither MCP_API_KEY nor a complete OIDC triple configured - refusing to start (set ALLOW_NO_AUTH=true for local dev only)."
+        );
+        process.exit(1);
+      }
+      log.warn("[auth] ALLOW_NO_AUTH set - ALL requests pass unauthenticated.");
     }
 
     type AuthResult = { ok: true } | { ok: false; reason: "no_header" | "invalid_token" };
 
     const isAuthorized = async (req: express.Request): Promise<AuthResult> => {
       const tag = `${req.method} ${req.path}`;
-      if (!mcpApiKey) {
-        log.debug(`[auth] ${tag} – no MCP_API_KEY configured, passing through`);
+      if (!authConfigured) {
+        log.debug(`[auth] ${tag} – ALLOW_NO_AUTH, passing through`);
         return { ok: true };
       }
 
@@ -192,7 +200,7 @@ All paths are relative to the Nextcloud user's home directory root (/).
         return { ok: false, reason: "no_header" };
       }
 
-      if (auth === `Bearer ${mcpApiKey}`) {
+      if (mcpApiKey && auth === `Bearer ${mcpApiKey}`) {
         log.info(`[auth] ${tag} – OK: static MCP_API_KEY matched`);
         return { ok: true };
       }
