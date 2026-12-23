@@ -10,7 +10,7 @@
     "test": "tsc && node --test test/*.test.js"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "dependencies": {
     "@modelcontextprotocol/node": "^2.1.2",

@@ -1,6 +1,6 @@
 # Builder stage
 # TypeScript is compiled natively on the runner (the output is plain JS).
-FROM --platform=$BUILDPLATFORM node:20-alpine AS builder
+FROM --platform=$BUILDPLATFORM node:22-alpine AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -8,7 +8,7 @@ COPY . .
 RUN npm run build
 
 # Production stage
-FROM node:20-alpine AS production
+FROM node:22-alpine AS production
 # poppler-utils: pdftoppm/pdfimages for pdf_page_image
 RUN apk add --no-cache poppler-utils
 # Docker-Secrets: NAME_FILE=/run/secrets/... wird beim Start zu NAME geladen
